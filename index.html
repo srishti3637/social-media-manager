@@ -1,0 +1,73 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>SocialFlow Desk · Post tracker</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:5vw;max-width:1080px;background:#f5f5f0;color:#182f31;font:16px system-ui}header,nav,article{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{border-bottom:1px solid #ccd5d1;padding-bottom:20px;font-size:20px;letter-spacing:-.7px}header b:before{content:'✳';background:#c8f885;padding:5px 10px;border-radius:11px;margin-right:9px}h1{font-size:clamp(34px,6vw,54px);letter-spacing:-2px;margin:36px 0 0}p,small{color:#506466}button,input,select{font:inherit;padding:11px 14px;background:white;border:1px solid #ccd5d1;border-radius:10px;color:inherit;max-width:100%;min-width:0}button{cursor:pointer;font-weight:600;font-size:14px}button:hover{border-color:#317a62}.primary{background:#184e45;color:white;border-color:transparent;margin-left:auto}nav{margin:28px 0 16px;gap:6px}nav button{padding:10px}button[aria-pressed=true]{background:#c8f885;border-color:transparent}article{background:white;padding:19px;border-radius:15px;margin-bottom:10px;overflow-wrap:anywhere}article div{flex:1;min-width:min(230px,100%)}small{display:block;margin:6px 0}strong{color:#ad381c;font-size:14px}dialog{border:none;border-radius:18px;padding:24px;width:min(440px,94vw);color:inherit}dialog::backdrop{background:#16283280}label{display:grid;gap:5px;font-size:15px;margin-bottom:12px}form footer{display:flex;gap:6px}h2{margin-top:0}#empty{text-align:center;padding:44px 12px;border:1px dashed #a6b8ae;border-radius:18px}#empty p{margin:8px 0 20px}
+</style>
+<header><b>SocialFlow Desk</b><button class=primary id=add>＋ Add post</button></header>
+<h1>Post tracker</h1><p>Check each post on its platform before marking it published.</p>
+<nav id=tabs></nav><main id=rows></main>
+<section id=empty><b id=message></b><p id=hint></p><button id=demo>Try sample posts</button></section>
+<p><small id=notice>Saved in this browser only. Times use your device’s time zone. This tracker doesn't publish or verify posts automatically.</small></p>
+<dialog id=editor><form id=postForm><h2 id=heading></h2>
+<label>Client<input name=client required maxlength=80 pattern=".*\S.*"></label>
+<label>Post title<input name=title required maxlength=140 pattern=".*\S.*"></label>
+<label>Platform<select name=platform><option>Instagram<option>Facebook<option>LinkedIn<option>YouTube<option>X<option>Pinterest</select></label>
+<label>Planned time<input type=datetime-local required name=due></label>
+<label>Assigned to<input name=owner maxlength=70 placeholder=Optional></label>
+<label>Status<select name=stage><option>Draft<option>Awaiting approval<option>Approved<option>Scheduled<option>Published</select></label>
+<footer><button type=button id=remove>Delete</button><button type=button id=cancelEdit>Cancel</button><button class=primary>Save post</button></footer></form></dialog>
+<script>
+const get=id=>document.getElementById(id), form=get('postForm'), dialog=get('editor'), key='socialflow.posts.v1';
+let posts=[], editing=null, filter='All';
+function warn(){get('notice').textContent='Storage unavailable. Changes may be lost when you leave this page.'}
+try{posts=JSON.parse(localStorage.getItem(key)||'[]')}catch{warn()}
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(posts))}catch{warn()}
+ dialog.close();filter='All';render()
+}
+function localTime(hours){
+ const d=new Date(Date.now()+hours*3600000);
+ return new Date(+d-d.getTimezoneOffset()*60000).toISOString().slice(0,16)
+}
+function edit(post){
+ editing=post;form.reset();get('heading').textContent=post?'Edit post':'Add post';
+ get('remove').hidden=!post;
+ for(const [name,value] of Object.entries(post||{due:localTime(1)}))form.elements.namedItem(name).value=value;
+ dialog.showModal()
+}
+get('add').onclick=()=>edit(null);
+get('cancelEdit').onclick=()=>dialog.close();
+get('remove').onclick=()=>{if(confirm('Delete this post from the tracker?')){posts=posts.filter(p=>p!==editing);save()}};
+form.onsubmit=e=>{
+ e.preventDefault();const data=Object.fromEntries(new FormData(form));
+ if(editing)Object.assign(editing,data);else posts.push(data);
+ save()
+};
+get('demo').onclick=()=>{
+ posts=[['Cedar Café','Weekend menu reel','Instagram','Scheduled',-2],['Lake School','Open day carousel','Facebook','Awaiting approval',24],['Juniper Studio','Team spotlight','LinkedIn','Published',-24]].map(([client,title,platform,stage,h])=>({client,title,platform,stage,due:localTime(h),owner:'Demo'}));save()
+};
+function append(parent,tag,value){
+ const el=document.createElement(tag);el.textContent=value;parent.append(el);return el
+}
+function render(){
+ const tabs=get('tabs'),rows=get('rows'),now=Date.now();
+ tabs.replaceChildren();rows.replaceChildren();
+ const group=p=>p.stage==='Published'?'Published':+new Date(p.due)<=now?'Due to check':'Upcoming';
+ for(const name of ['All','Due to check','Upcoming','Published']){
+ const matches=posts.filter(p=>name==='All'||group(p)===name);
+ const button=append(tabs,'button',name+' · '+matches.length);
+ button.setAttribute('aria-pressed',filter===name);button.onclick=()=>{filter=name;render()};
+ if(filter!==name)continue;
+ get('empty').hidden=matches.length>0;get('demo').hidden=posts.length>0;
+ get('message').textContent=posts.length?'No posts in this view':'Plan your first post';
+ get('hint').textContent=posts.length?'Choose All to see every post.':'Add a client and a posting time, or explore three fictional examples.';
+ for(const p of matches.sort((a,b)=>a.due.localeCompare(b.due))){
+ const card=append(rows,'article',''),info=append(card,'div','');
+ append(info,'b',p.title);append(info,'small',[p.client,p.platform,p.owner].filter(Boolean).join(' · '));
+ append(info,'small',new Date(p.due).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}));
+ if(group(p)==='Due to check')append(info,'strong','Due to check');
+ append(card,'span',p.stage);append(card,'button','Edit').onclick=()=>edit(p)
+ }
+ }
+}
+render();setInterval(render,60000)
+</script></html>
